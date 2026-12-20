@@ -46,7 +46,7 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
   const [isDetecting, setIsDetecting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [uploadPreview, setUploadPreview] = useState<string | null>(null);
+  const [uploadPreview, setUploadPreview] = useState<{url:string,count:number} | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [scanPulse, setScanPulse] = useState(0);
   const [detectedFaces, setDetectedFaces] = useState<FaceDetectionResult[]>([]);
@@ -95,24 +95,26 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
     return () => window.clearInterval(id);
   }, []);
 
-  const drawFaceOverlay = useCallback((faces: FaceDetectionResult[]) => {
+  const drawFaceOverlay = useCallback((faces: FaceDetectionResult[], photo?: HTMLImageElement) => {
     if (!overlayCanvasRef.current || !videoRef.current) return;
 
-    const canvas = overlayCanvasRef.current;
+    const canvas = photo ? document.createElement('canvas') : overlayCanvasRef.current;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const video = videoRef.current;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    const scale = photo ? Math.min(1,1600/Math.max(photo.naturalWidth,photo.naturalHeight)) : 1;
+    canvas.width = photo ? photo.naturalWidth*scale : video.videoWidth;
+    canvas.height = photo ? photo.naturalHeight*scale : video.videoHeight;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+    if(photo) ctx.drawImage(photo,0,0,canvas.width,canvas.height);
     faces.forEach((face, index) => {
       const { boundingBox, landmarks } = face;
 
-      ctx.strokeStyle = '#8B084155';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = photo ? '#ff438c' : '#8B084155';
+      ctx.lineWidth = photo ? Math.max(2,canvas.width/450) : 1;
 
       if (landmarks.length >= 478) {
         ctx.beginPath();
@@ -140,7 +142,7 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
           ctx.stroke();
         });
 
-        ctx.strokeStyle = '#8B084188';
+        ctx.strokeStyle = photo ? '#ff438c' : '#8B084188';
         ctx.beginPath();
         FACE_CONNECTIONS.outerLips.forEach((idx, i) => {
           if (landmarks[idx]) {
@@ -181,6 +183,7 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
         boundingBox.y * canvas.height - 8
       );
     });
+    if(photo) setUploadPreview({url:canvas.toDataURL('image/jpeg',0.94),count:faces.length});
   }, []);
 
   useEffect(() => {
@@ -239,7 +242,7 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
   }, [onCapture, faces]);
 
   useEffect(() => {
-    if (!autoCapture || !isReady || !isMediaPipeReady || faces.length >= REQUIRED_FACES || isGroupMode) return;
+    if (uploadPreview || isUploading || !autoCapture || !isReady || !isMediaPipeReady || faces.length >= REQUIRED_FACES || isGroupMode) return;
 
     const interval = setInterval(() => {
       const currentFaces = detectedFacesRef.current;
@@ -259,7 +262,7 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
     }, 2000);
 
     return () => clearInterval(interval);
-  }, [autoCapture, isReady, isMediaPipeReady, faces.length, isGroupMode, captureSingleFace]);
+  }, [uploadPreview, isUploading, autoCapture, isReady, isMediaPipeReady, faces.length, isGroupMode, captureSingleFace]);
 
   const triggerGroupScan = useCallback(() => {
     if (isDetecting || detectedFaces.length === 0) return;
@@ -317,9 +320,9 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
           continue;
         }
 
-        setUploadPreview(objectUrl);
+        URL.revokeObjectURL(objectUrl);
         const detected = sortFacesBySize(await detectFacesFromImage(image));
-        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 800);
+        drawFaceOverlay(detected,image);
         if (detected.length === 0) {
           notes.push(`${file.name} 未检测到人脸`);
           continue;
@@ -366,10 +369,10 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
     } finally {
       setIsUploading(false);
       setIsScanning(false);
-      window.setTimeout(() => setUploadPreview(null), 700);
+
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
-  }, [isMediaPipeReady, onCapture]);
+  }, [isMediaPipeReady, onCapture, drawFaceOverlay]);
 
   const openFilePicker = useCallback(() => {
     if (isUploading || isDetecting || faces.length >= REQUIRED_FACES) return;
@@ -395,7 +398,7 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
         {/* Top-right live feed */}
         <div className="absolute right-[7%] top-[5.2%] z-30 w-[18%] text-right pointer-events-none">
           <div className="text-[clamp(6px,0.85vw,10px)] font-bold tracking-widest text-[#04A99A]">
-            LIVE_FEED
+            {uploadPreview ? 'PHOTO' : 'LIVE_FEED'}
           </div>
           <div className="text-[clamp(5px,0.7vw,8px)] font-mono uppercase text-[#04A99A] opacity-90">
             {localTime}
@@ -499,14 +502,16 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
           />
           {uploadPreview && (
             <img
-              src={uploadPreview}
+              src={uploadPreview.url}
+              title="点击返回摄像头"
+              onClick={() => setUploadPreview(null)}
               alt="Uploaded preview"
-              className="absolute inset-0 h-full w-full object-contain bg-black"
+              className="absolute inset-0 h-full w-full object-contain bg-black cursor-pointer"
             />
           )}
           <canvas ref={canvasRef} className="hidden" />
           <canvas
-            ref={overlayCanvasRef}
+            ref={overlayCanvasRef} hidden={!!uploadPreview}
             className="absolute inset-0 h-full w-full object-cover pointer-events-none"
           />
 
@@ -613,7 +618,7 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
                 <button
                   type="button"
                   onClick={triggerGroupScan}
-                  disabled={isDetecting || detectedFaces.length === 0 || faces.length >= REQUIRED_FACES}
+                  disabled={!!uploadPreview || isUploading || isDetecting || detectedFaces.length === 0 || faces.length >= REQUIRED_FACES}
                   className="border border-[#8B0841] bg-[#8B0841] px-[1vw] py-[0.45vw] text-[clamp(7px,0.9vw,11px)] font-bold uppercase text-white outline-none disabled:opacity-50"
                 >
                   {isDetecting
@@ -625,7 +630,7 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
 
             <div className="text-right">
               <div className="font-mono text-[clamp(6px,0.8vw,10px)] uppercase tracking-widest text-[#8B0841]">
-                DETECTED: {faceCount} / REQUIRED: {REQUIRED_FACES}
+                DETECTED: {uploadPreview?.count ?? faceCount} / REQUIRED: {REQUIRED_FACES}
               </div>
               <div className="text-[clamp(16px,2.4vw,30px)] font-black italic uppercase leading-none tracking-tighter text-[#8B0841]">
                 {isUploading || isDetecting ? 'HARVESTING' : (faces.length >= REQUIRED_FACES ? 'BUFFER_FULL' : `BUF_0${faces.length + 1}`)}
