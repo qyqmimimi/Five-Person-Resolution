@@ -122,29 +122,23 @@ const App: React.FC = () => {
         try {
           // 1. Create source-face grid and selected-component board
           const gridImage = await createCompositeGrid(faces);
-          const featureBoard = await createSelectedFeatureBoard(currentSelections);
+          const guide = currentSelections.map(s =>
+  s.featureKey + ' = #' + (s.sourceFaceIndex + 1)
+).join(', ');
 
-          // 2. DashScope Prompt (Qwen Image Edit Plus)
-          const prompt = `COMMAND: Generate a SINGLE, CENTERED portrait face by recombining the selected facial components.
-          
-          INPUTS:
-          - Image 1 is a reference grid of the 5 captured source faces.
-          - Image 2 is the approved component board. Use these selected cutouts as the primary source for eyebrows, eyes, nose, mouth, ears, and face/jaw structure.
+const prompt = `Create one photorealistic frontal passport portrait of one new person.
 
-          STRICT CONSTRAINTS:
-          1. OUTPUT MUST BE ONE SINGLE FACE. Do NOT output a grid. Do NOT show multiple faces.
-          2. IGNORE the grid layout of the input images. Treat the inputs strictly as a palette of harvested features.
-          3. FUSION: Reassemble the selected component board into one new identity while preserving visible joins between parts.
-          
-          VISUAL STYLE:
-          - Subject: A hyper-realistic human face, front-facing, passport style.
-          - Detail: Visible seams, mismatched skin tones, and hard transition lines where features join, showing it is an artificial assembly.
-          - Lighting: Clinical, cold, high contrast.
-          
-          The final image must be a single person looking at the camera.`;
+Reference positions are #1 #2 #3 across the top and #4 #5 across the bottom.
 
-          // 3. Generate Image
-          const images = featureBoard ? [gridImage, featureBoard] : [gridImage];
+Use these references for feature shape and proportions only: ${guide}.
+
+Render the entire head anew in one exposure with continuous skin texture, fine pores, coherent skin tone and soft natural shading across the eyes, nose, cheeks and jaw.
+
+Center the face against a plain light gray background.
+
+No grid, pasted regions, rectangular edges, seams or labels.`;
+
+const images = [gridImage];
           const imageUrl = await generateImageWithDashScope(prompt, images);
           setGeneratedImageUrl(imageUrl);
 
