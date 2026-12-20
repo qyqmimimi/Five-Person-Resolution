@@ -50,7 +50,7 @@ export async function generateWithDashScope({ prompt, images }) {
   ];
 
   const payload = {
-    model: 'qwen-image-edit-plus',
+    model: 'qwen-image-3.0',
     input: {
       messages: [
         {
@@ -62,7 +62,10 @@ export async function generateWithDashScope({ prompt, images }) {
     parameters: {
       n: 1,
       negative_prompt: 'low quality, text, watermark, blurry, deformed, distortion',
-      prompt_extend: true,
+      size: '1024*1024',
+      prompt_extend: false,
+      prompt_extend_mode: 'direct',
+      enable_thinking: false,
       watermark: false,
     },
   };
