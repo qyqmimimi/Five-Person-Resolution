@@ -336,11 +336,11 @@ const CameraView: React.FC<CameraViewProps> = ({ onCapture, faces }) => {
             image.naturalWidth || image.width,
             image.naturalHeight || image.height,
             face,
-            facesRef.current,
+            [],
             canvasRef.current
           );
           if (!captured) {
-            notes.push(`${file.name} 中有重复人脸，已跳过`);
+            notes.push(`${file.name} 人脸裁剪失败，已跳过`);
             continue;
           }
           onCapture(captured);
