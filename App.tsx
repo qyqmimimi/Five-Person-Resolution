@@ -116,7 +116,7 @@ const App: React.FC = () => {
   }, [phase, faces]);
 
   useEffect(() => {
-    if (phase === SystemPhase.ASSEMBLY && !generatedImageUrl && !isGenerating) {
+    if (phase === SystemPhase.ASSEMBLY && !generatedImageUrl && !isGenerating && !aiNarration) {
       const generateResolution = async () => {
         setIsGenerating(true);
         try {
@@ -159,7 +159,7 @@ const App: React.FC = () => {
       };
       generateResolution();
     }
-  }, [phase, faces, currentSelections, generatedImageUrl, isGenerating]);
+  }, [phase, faces, currentSelections, generatedImageUrl, isGenerating, aiNarration]);
 
   const isIntroduction = phase === SystemPhase.INTRODUCTION;
   const isCapture = phase === SystemPhase.CAPTURE;
